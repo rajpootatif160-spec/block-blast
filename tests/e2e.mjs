@@ -43,9 +43,11 @@ const watch = (p, tag) => { p.on('pageerror', (e) => errs.push(tag + ': ' + e));
   await p.mouse.down();
   await p.mouse.move(to.x, to.y, { steps: 12 });
   await sleep(80);
-  await p.screenshot({ path: SHOTS + '02-line-clear-desktop.png' });
+  await p.screenshot({ path: SHOTS + '02-line-clear-desktop-drag.png' });
   await p.mouse.up();
-  await sleep(500);
+  await sleep(140);
+  await p.screenshot({ path: SHOTS + '02-line-clear-desktop.png' });
+  await sleep(400);
   const st = await p.evaluate(() => __blast.state());
   ok('desktop drag clears a line', st.score > 0 && st.filled === 3, JSON.stringify(st));
 
@@ -104,6 +106,26 @@ const watch = (p, tag) => { p.on('pageerror', (e) => errs.push(tag + ': ' + e));
   await p.tap('#bPlay'); await p.waitForSelector('#board'); await sleep(300);
   ok('mobile mid-game visible', await p.isVisible('#board'));
 
+  await p.evaluate(() => {
+    const b = Array.from({ length: 9 }, () => Array(9).fill(0));
+    const stamp = (r, c, cells, col) => cells.forEach(([dr, dc]) => { b[r + dr][c + dc] = col; });
+    stamp(0, 0, [[0,0],[0,1],[1,0],[1,1]], 1);
+    stamp(0, 5, [[0,0],[0,1],[0,2],[1,1]], 4);
+    stamp(3, 1, [[0,0],[1,0],[2,0],[2,1]], 2);
+    stamp(2, 6, [[0,0],[0,1],[1,0],[1,1],[2,0]], 5);
+    stamp(6, 0, [[0,0],[0,1],[0,2]], 3);
+    stamp(7, 6, [[0,0],[1,0],[1,1],[1,2]], 6);
+    b[5][4] = 2; b[6][4] = 2;
+    __blast.setBoard(b);
+    __blast.setTray([
+      { name: 'l4', cells: [[0,0],[1,0],[2,0],[2,1]], color: 3, w: 2, h: 3, size: 4 },
+      { name: 't', cells: [[0,0],[0,1],[0,2],[1,1]], color: 1, w: 3, h: 2, size: 4 },
+      { name: 'i3-1', cells: [[0,0],[1,0],[2,0]], color: 6, w: 1, h: 3, size: 3 },
+    ]);
+  });
+  await sleep(200);
+  await p.screenshot({ path: SHOTS + '01-mid-game-mobile.png' });
+
   await p.evaluate(({ cells }) => {
     const b = Array.from({ length: 9 }, () => Array(9).fill(0));
     for (let c = 0; c < 8; c++) b[5][c] = 2;
@@ -112,8 +134,6 @@ const watch = (p, tag) => { p.on('pageerror', (e) => errs.push(tag + ': ' + e));
     __blast.setTray([{ name: 'dot', cells, color: 1, w: 1, h: 1, size: 1 }, null, null]);
   }, { cells: dot.cells });
   await sleep(150);
-  // Mid-game shot: seeded board with a nearly-full row.
-  await p.screenshot({ path: SHOTS + '01-mid-game-mobile.png' });
   const from = await p.evaluate(() => __blast.trayPoint(0));
   const to = await p.evaluate(() => __blast.cellPoint(5, 8));
   // Finger sits 110px below the target cell so the lifted piece (same offset) lands on the cell.

@@ -50,89 +50,126 @@ export const themeById = (id) => THEMES.find((t) => t.id === id) || THEMES[0];
 export const THEME_COUNT = THEMES.length;
 
 const hsl = (h, s, l, a = 1) => `hsla(${h},${s}%,${l}%,${a})`;
-const rr = (c, x, y, w, h, r) => { const rad = Math.max(1, Math.min(r, w / 2, h / 2)); c.beginPath(); c.moveTo(x + rad, y); c.arcTo(x + w, y, x + w, y + h, rad); c.arcTo(x + w, y + h, x, y + h, rad); c.arcTo(x, y + h, x, y, rad); c.arcTo(x, y, x + w, y, rad); c.closePath(); };
+const clamp = (n, a, b) => Math.max(a, Math.min(b, n));
+const rr = (c, x, y, w, h, r) => { const rad = Math.max(0.5, Math.min(r, w / 2, h / 2)); c.beginPath(); c.moveTo(x + rad, y); c.arcTo(x + w, y, x + w, y + h, rad); c.arcTo(x + w, y + h, x, y + h, rad); c.arcTo(x, y + h, x, y, rad); c.arcTo(x, y, x + w, y, rad); c.closePath(); };
+
+// Hairline gap so neighbouring blocks almost touch (1–2px total).
+export const blockGap = (s) => Math.max(0.75, Math.min(1.75, s * 0.028));
 
 export function drawBlock(c, x, y, s, colorIdx, theme, opt = {}) {
   const pal = theme.colors[(colorIdx - 1 + theme.colors.length) % theme.colors.length];
   const [h, sat, l] = pal;
-  const pad = opt.gap != null ? opt.gap : Math.max(1.2, s * 0.08);
-  const bx = x + pad, by = y + pad, bw = s - pad * 2, bh = s - pad * 2, rad = Math.max(2, s * 0.18);
+  const gap = opt.gap != null ? opt.gap : blockGap(s);
+  const bx = x + gap / 2, by = y + gap / 2, bw = s - gap, bh = s - gap;
+  const st = theme.style;
+  const rad = st === 'pixel' ? Math.max(0.5, s * 0.04) : Math.max(2, Math.min(5.5, s * 0.16));
+
   if (opt.ghost) {
-    c.save(); c.globalAlpha = opt.invalid ? 0.28 : 0.5;
-    rr(c, bx, by, bw, bh, rad); c.fillStyle = opt.invalid ? 'hsla(0,80%,55%,.85)' : hsl(h, sat, l, 0.9); c.fill();
-    c.strokeStyle = opt.invalid ? 'hsla(0,80%,70%,.9)' : hsl(h, sat, Math.min(90, l + 18), 0.9); c.lineWidth = 1.5; c.stroke();
+    c.save(); c.globalAlpha = opt.invalid ? 0.32 : 0.55;
+    rr(c, bx, by, bw, bh, rad);
+    c.fillStyle = opt.invalid ? 'hsla(0,80%,55%,.9)' : hsl(h, sat, l, 0.95);
+    c.fill();
+    c.strokeStyle = opt.invalid ? 'hsla(0,80%,75%,.95)' : hsl(h, sat, Math.min(92, l + 22), 0.95);
+    c.lineWidth = 1.5; c.stroke();
     c.restore(); return;
   }
-  if (opt.gray) { rr(c, bx, by, bw, bh, rad); c.fillStyle = 'hsla(220,10%,45%,.35)'; c.fill(); c.strokeStyle = 'hsla(220,10%,70%,.2)'; c.lineWidth = 1; c.stroke(); return; }
+  if (opt.gray) {
+    rr(c, bx, by, bw, bh, rad);
+    c.fillStyle = 'hsla(230,12%,42%,.4)'; c.fill();
+    c.strokeStyle = 'hsla(230,12%,70%,.18)'; c.lineWidth = 1; c.stroke();
+    return;
+  }
 
   c.save();
-  const st = theme.style;
-  // drop shadow
-  c.shadowColor = 'rgba(0,0,0,.35)'; c.shadowBlur = s * 0.12; c.shadowOffsetY = s * 0.06;
-  rr(c, bx, by, bw, bh, rad);
-  if (st === 'glass' || st === 'crystal') {
-    const g = c.createLinearGradient(bx, by, bx + bw, by + bh);
-    g.addColorStop(0, hsl(h, sat, Math.min(92, l + 16), 0.85)); g.addColorStop(1, hsl(h, sat, l - 8, 0.75));
-    c.fillStyle = g; c.fill(); c.shadowBlur = 0;
-    c.fillStyle = 'rgba(255,255,255,.45)'; rr(c, bx + bw * 0.1, by + bh * 0.08, bw * 0.55, bh * 0.28, rad); c.fill();
-    c.strokeStyle = 'rgba(255,255,255,.5)'; c.lineWidth = 1; rr(c, bx, by, bw, bh, rad); c.stroke();
-  } else if (st === 'neon') {
-    c.shadowColor = hsl(h, sat, l, 0.85); c.shadowBlur = s * 0.45; c.shadowOffsetY = 0;
-    const g = c.createLinearGradient(bx, by, bx, by + bh);
-    g.addColorStop(0, hsl(h, sat, Math.min(75, l + 10))); g.addColorStop(1, hsl(h, sat, Math.max(22, l - 18)));
-    c.fillStyle = g; c.fill(); c.shadowBlur = 0;
-    c.fillStyle = hsl(h, 40, 92, 0.35); rr(c, bx + bw * 0.15, by + bh * 0.1, bw * 0.5, bh * 0.22, rad); c.fill();
-  } else if (st === 'marble') {
-    const g = c.createLinearGradient(bx, by, bx + bw, by + bh);
-    g.addColorStop(0, hsl(h, sat, Math.min(88, l + 12))); g.addColorStop(0.5, hsl(h, sat, l)); g.addColorStop(1, hsl(h, sat, l - 10));
-    c.fillStyle = g; c.fill(); c.shadowBlur = 0;
-    c.strokeStyle = hsl(h, sat * 0.4, l - 18, 0.35); c.lineWidth = 1;
-    c.beginPath(); c.moveTo(bx + bw * 0.1, by + bh * 0.3); c.quadraticCurveTo(bx + bw * 0.4, by + bh * 0.5, bx + bw * 0.9, by + bh * 0.25); c.stroke();
-    c.beginPath(); c.moveTo(bx + bw * 0.2, by + bh * 0.7); c.quadraticCurveTo(bx + bw * 0.6, by + bh * 0.55, bx + bw * 0.85, by + bh * 0.8); c.stroke();
-    // gold edge
-    c.strokeStyle = 'hsla(40,70%,60%,.55)'; c.lineWidth = 1.2; rr(c, bx, by, bw, bh, rad); c.stroke();
-  } else if (st === 'wood') {
-    const g = c.createLinearGradient(bx, by, bx + bw, by);
-    g.addColorStop(0, hsl(h, sat, l - 8)); g.addColorStop(0.5, hsl(h, sat, l + 4)); g.addColorStop(1, hsl(h, sat, l - 6));
-    c.fillStyle = g; c.fill(); c.shadowBlur = 0;
-    c.strokeStyle = hsl(h, sat, l - 16, 0.45); c.lineWidth = 1;
-    for (let i = 1; i <= 3; i++) { c.beginPath(); c.moveTo(bx + 2, by + bh * (i / 4)); c.lineTo(bx + bw - 2, by + bh * (i / 4) + 1); c.stroke(); }
-  } else if (st === 'metallic') {
-    const g = c.createLinearGradient(bx, by, bx + bw, by + bh);
-    g.addColorStop(0, hsl(h, sat, Math.min(80, l + 18))); g.addColorStop(0.45, hsl(h, sat, l)); g.addColorStop(0.55, hsl(h, sat, l - 10)); g.addColorStop(1, hsl(h, sat, l + 6));
-    c.fillStyle = g; c.fill(); c.shadowBlur = 0;
-    c.strokeStyle = hsl(h, sat, Math.min(90, l + 20), 0.5); c.lineWidth = 1.2; rr(c, bx, by, bw, bh, rad); c.stroke();
-  } else if (st === 'gem') {
-    const g = c.createLinearGradient(bx, by, bx + bw, by + bh);
-    g.addColorStop(0, hsl(h, sat, Math.min(80, l + 16))); g.addColorStop(0.5, hsl(h, sat, l)); g.addColorStop(1, hsl(h, sat, l - 14));
-    c.fillStyle = g; c.fill(); c.shadowBlur = 0;
-    c.beginPath(); c.moveTo(bx + bw * 0.5, by + 2); c.lineTo(bx + bw - 2, by + bh * 0.45); c.lineTo(bx + bw * 0.5, by + bh - 2); c.lineTo(bx + 2, by + bh * 0.45); c.closePath();
-    c.fillStyle = hsl(h, sat, 92, 0.18); c.fill();
-    c.fillStyle = 'rgba(255,255,255,.5)'; c.beginPath(); c.arc(bx + bw * 0.3, by + bh * 0.28, s * 0.08, 0, 7); c.fill();
-  } else if (st === 'pixel') {
-    c.shadowBlur = 0; const q = Math.max(2, Math.floor(bw / 4));
-    c.fillStyle = hsl(h, sat, l); c.fillRect(bx, by, bw, bh);
-    c.fillStyle = hsl(h, sat, l + 14); c.fillRect(bx, by, q, bh); c.fillRect(bx, by, bw, q);
-    c.fillStyle = hsl(h, sat, l - 14); c.fillRect(bx + bw - q, by, q, bh); c.fillRect(bx, by + bh - q, bw, q);
-  } else if (st === 'matte') {
-    c.fillStyle = hsl(h, sat, l); c.fill(); c.shadowBlur = 0;
-    c.fillStyle = hsl(h, sat, l + 10, 0.35); rr(c, bx, by, bw, bh * 0.45, rad); c.fill();
-  } else if (st === 'candy') {
-    const g = c.createLinearGradient(bx, by, bx, by + bh);
-    g.addColorStop(0, hsl(h, sat, Math.min(88, l + 10))); g.addColorStop(1, hsl(h, Math.max(20, sat - 8), l - 6));
-    c.fillStyle = g; c.fill(); c.shadowBlur = 0;
-    c.fillStyle = 'rgba(255,255,255,.4)'; rr(c, bx + bw * 0.12, by + bh * 0.1, bw * 0.55, bh * 0.22, rad); c.fill();
-  } else {
-    // gloss (classic jewel)
-    const g = c.createLinearGradient(bx, by, bx, by + bh);
-    g.addColorStop(0, hsl(h, sat, Math.min(78, l + 16))); g.addColorStop(0.45, hsl(h, sat, l)); g.addColorStop(1, hsl(h, sat, Math.max(18, l - 16)));
-    c.fillStyle = g; c.fill(); c.shadowBlur = 0;
-    // bevel
-    c.strokeStyle = hsl(h, sat, Math.min(92, l + 22), 0.55); c.lineWidth = 1.4; rr(c, bx + 1, by + 1, bw - 2, bh - 2, Math.max(1, rad - 1)); c.stroke();
-    c.fillStyle = 'rgba(255,255,255,.38)'; rr(c, bx + bw * 0.12, by + bh * 0.08, bw * 0.55, bh * 0.28, rad); c.fill();
+  if (opt.scale && opt.scale !== 1) {
+    c.translate(x + s / 2, y + s / 2);
+    c.scale(opt.scale, 2 - opt.scale); // slight squash on the inverse axis when popping
+    c.translate(-(x + s / 2), -(y + s / 2));
   }
+
+  // Soft contact shadow (kept tiny so it doesn't reopen gaps)
+  if (!opt.noShadow) {
+    c.shadowColor = 'rgba(0,0,0,.28)';
+    c.shadowBlur = Math.max(1, s * 0.06);
+    c.shadowOffsetY = Math.max(0.6, s * 0.04);
+  }
+
+  // Neon / gem bloom sits under the body
+  if (st === 'neon' || st === 'gem') {
+    c.shadowColor = hsl(h, sat, l, 0.65);
+    c.shadowBlur = s * (st === 'neon' ? 0.38 : 0.2);
+    c.shadowOffsetY = 0;
+  }
+
+  rr(c, bx, by, bw, bh, rad);
+  const g = c.createLinearGradient(bx, by, bx, by + bh);
+  const glass = st === 'glass' || st === 'crystal';
+  const topL = clamp(l + (glass ? 20 : 18), 8, 92);
+  const midL = clamp(l + 2, 6, 88);
+  const botL = clamp(l - (st === 'matte' ? 10 : 16), 6, 80);
+  g.addColorStop(0, hsl(h, sat, topL, glass ? 0.92 : 1));
+  g.addColorStop(0.42, hsl(h, sat, midL, glass ? 0.88 : 1));
+  g.addColorStop(1, hsl(h, Math.max(18, sat - (st === 'metallic' ? 8 : 0)), botL, glass ? 0.86 : 1));
+  c.fillStyle = g; c.fill();
+  c.shadowBlur = 0; c.shadowOffsetY = 0;
+
+  // Clip texture + bevel to the rounded body
+  c.save();
+  rr(c, bx, by, bw, bh, rad); c.clip();
+
+  // Theme textures (subtle — the 3D bevel stays consistent)
+  if (st === 'marble' || st === 'crystal') {
+    c.strokeStyle = hsl(h, sat * 0.4, clamp(l - 18, 10, 80), 0.35); c.lineWidth = Math.max(1, s * 0.03);
+    c.beginPath(); c.moveTo(bx + bw * 0.08, by + bh * 0.28); c.quadraticCurveTo(bx + bw * 0.4, by + bh * 0.5, bx + bw * 0.92, by + bh * 0.22); c.stroke();
+    c.beginPath(); c.moveTo(bx + bw * 0.15, by + bh * 0.72); c.quadraticCurveTo(bx + bw * 0.58, by + bh * 0.55, bx + bw * 0.88, by + bh * 0.82); c.stroke();
+  } else if (st === 'wood') {
+    c.strokeStyle = hsl(h, sat, clamp(l - 16, 8, 70), 0.4); c.lineWidth = 1;
+    for (let i = 1; i <= 3; i++) { c.beginPath(); c.moveTo(bx + 1, by + bh * (i / 4)); c.lineTo(bx + bw - 1, by + bh * (i / 4) + 1.2); c.stroke(); }
+  } else if (st === 'metallic') {
+    const m = c.createLinearGradient(bx, by, bx + bw, by + bh);
+    m.addColorStop(0, 'rgba(255,255,255,.18)'); m.addColorStop(0.45, 'rgba(255,255,255,0)'); m.addColorStop(0.55, 'rgba(0,0,0,.12)'); m.addColorStop(1, 'rgba(255,255,255,.12)');
+    c.fillStyle = m; c.fillRect(bx, by, bw, bh);
+  } else if (st === 'gem') {
+    c.beginPath(); c.moveTo(bx + bw * 0.5, by + 1); c.lineTo(bx + bw - 1, by + bh * 0.45); c.lineTo(bx + bw * 0.5, by + bh - 1); c.lineTo(bx + 1, by + bh * 0.45); c.closePath();
+    c.fillStyle = hsl(h, sat, 95, 0.16); c.fill();
+  } else if (st === 'pixel') {
+    const q = Math.max(2, Math.floor(bw / 5));
+    c.fillStyle = hsl(h, sat, clamp(l + 16, 10, 94)); c.fillRect(bx, by, q, bh); c.fillRect(bx, by, bw, q);
+    c.fillStyle = hsl(h, sat, clamp(l - 16, 6, 80)); c.fillRect(bx + bw - q, by, q, bh); c.fillRect(bx, by + bh - q, bw, q);
+  }
+
+  // Chunky 3D bevel: light top/left, dark bottom/right
+  const e = Math.max(1.2, s * 0.07);
+  c.strokeStyle = 'rgba(255,255,255,.55)'; c.lineWidth = e; c.lineCap = 'round';
+  c.beginPath(); c.moveTo(bx + rad, by + e * 0.45); c.lineTo(bx + bw - rad, by + e * 0.45); c.stroke();
+  c.beginPath(); c.moveTo(bx + e * 0.45, by + rad); c.lineTo(bx + e * 0.45, by + bh - rad); c.stroke();
+  c.strokeStyle = 'rgba(0,0,0,.32)';
+  c.beginPath(); c.moveTo(bx + rad, by + bh - e * 0.45); c.lineTo(bx + bw - rad, by + bh - e * 0.45); c.stroke();
+  c.beginPath(); c.moveTo(bx + bw - e * 0.45, by + rad); c.lineTo(bx + bw - e * 0.45, by + bh - rad); c.stroke();
+
+  // Soft gloss cap
+  const gloss = st === 'matte' ? 0.16 : st === 'candy' || st === 'glass' ? 0.42 : 0.32;
+  c.fillStyle = `rgba(255,255,255,${gloss})`;
+  rr(c, bx + bw * 0.12, by + bh * 0.08, bw * 0.58, bh * 0.22, Math.max(1, rad * 0.8)); c.fill();
+
+  // Idle shimmer streak
+  if (opt.shimmer != null) {
+    const sh = opt.shimmer;
+    const cx = bx + (sh * 1.4 - 0.2) * bw;
+    const sg = c.createLinearGradient(cx - bw * 0.12, by, cx + bw * 0.12, by + bh);
+    sg.addColorStop(0, 'rgba(255,255,255,0)'); sg.addColorStop(0.5, 'rgba(255,255,255,.28)'); sg.addColorStop(1, 'rgba(255,255,255,0)');
+    c.fillStyle = sg; c.fillRect(bx, by, bw, bh);
+  }
+  c.restore();
+
+  // Crisp rim
+  c.strokeStyle = hsl(h, sat, clamp(l - 22, 4, 70), 0.45); c.lineWidth = 1;
+  rr(c, bx + 0.5, by + 0.5, bw - 1, bh - 1, Math.max(0.5, rad - 0.5)); c.stroke();
+  if (st === 'marble') { c.strokeStyle = 'hsla(40,70%,62%,.45)'; c.lineWidth = 1.1; rr(c, bx, by, bw, bh, rad); c.stroke(); }
   c.restore();
 }
 
-export function cssBg(theme) { return `radial-gradient(120% 80% at 50% 0%, ${theme.bg[1]} 0%, ${theme.bg[0]} 70%)`; }
+export function cssBg(theme) {
+  return `linear-gradient(160deg, ${theme.bg[1]} 0%, ${theme.bg[0]} 55%, #070614 140%)`;
+}
 export function boardFill(theme, i) { return i ? theme.board[1] : theme.board[0]; }
