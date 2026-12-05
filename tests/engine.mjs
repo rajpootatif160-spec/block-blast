@@ -10,11 +10,11 @@ ok('at least 30 themes', THEME_COUNT >= 30 && THEMES.length >= 30, String(THEMES
 ok('first theme at 0 is Jewel', THEMES[0].id === 'jewel' && THEMES[0].at === 0);
 ok('milestones are increasing', THEMES.every((t, i) => i === 0 || t.at > THEMES[i - 1].at));
 ok('themeAtScore(0) is jewel', themeAtScore(0).theme.id === 'jewel');
-ok('first unlock is candy at 1000', THEMES[1].id === 'candy' && THEMES[1].at === 1000);
-ok('themeAtScore(1000) is candy', themeAtScore(1000).theme.id === 'candy');
-ok('nextMilestone(0) is candy at 1000', nextMilestone(0)?.id === 'candy' && nextMilestone(0).at === 1000);
-ok('neon unlocks at 5800', THEMES.find((t) => t.id === 'neon')?.at === 5800);
-ok('last look is reachable at 300000', THEMES.at(-1).id === 'storm' && THEMES.at(-1).at === 300000);
+ok('first unlock is candy at 10000', THEMES[1].id === 'candy' && THEMES[1].at === 10000);
+ok('themeAtScore(10000) is candy', themeAtScore(10000).theme.id === 'candy');
+ok('nextMilestone(0) is candy at 10000', nextMilestone(0)?.id === 'candy' && nextMilestone(0).at === 10000);
+ok('neon unlocks at 58000', THEMES.find((t) => t.id === 'neon')?.at === 58000);
+ok('last look is reachable at 3000000', THEMES.at(-1).id === 'storm' && THEMES.at(-1).at === 3000000);
 
 const dot = PIECES.find((p) => p.name === 'dot');
 ok('classic pieces exist (dot, i2-i5, sq2, sq3, l, t, s)', !!(dot && PIECES.some((p) => p.name.startsWith('i5')) && PIECES.some((p) => p.name === 'sq2') && PIECES.some((p) => p.name === 'sq3') && PIECES.some((p) => p.name.startsWith('t'))));
@@ -23,14 +23,14 @@ ok('easy / mid / late pools cover every piece', E.EASY_PIECES.length + E.MID_PIE
 // place a 1x1 and clear nothing
 let b = E.emptyBoard();
 let res = E.resolveMove(b, [[0, 0]], 0, 0, 2, 0);
-ok('place a single is 10 points and clears nothing', res && res.board[0][0] === 2 && res.lines.n === 0 && res.score.placePts === 10 && res.score.total === 10, JSON.stringify(res.score));
+ok('place a single is 50 points and clears nothing', res && res.board[0][0] === 2 && res.lines.n === 0 && res.score.placePts === 50 && res.score.total === 50, JSON.stringify(res.score));
 
 // fill 8 cells of row 4, place the last, row clears
 b = E.emptyBoard(); for (let c = 0; c < 8; c++) b[4][c] = 1;
 b[7][1] = 2;
 res = E.resolveMove(b, [[0, 0]], 4, 8, 3, 0);
 ok('completing a row clears that row', res && res.lines.rows.includes(4) && res.lines.n === 1 && res.board[4].every((v) => v === 0));
-ok('1-line clear is 10 + 100', res.score.placePts === 10 && res.score.clearPts === 100 && res.score.bonus === 0 && res.score.total === 110, JSON.stringify(res.score));
+ok('1-line clear is 50 + 1000', res.score.placePts === 50 && res.score.clearPts === 1000 && res.score.bonus === 0 && res.score.total === 1050, JSON.stringify(res.score));
 
 // row and column together, leftover so it is not a board clear
 b = E.emptyBoard();
@@ -40,7 +40,7 @@ b[5][5] = 2;
 res = E.resolveMove(b, [[0, 0]], 0, 8, 4, 0);
 ok('row and column clear at the same time', res && res.lines.rows.includes(0) && res.lines.cols.includes(8) && res.lines.n === 2);
 ok('intersection is not double-counted in board', res.board[0][8] === 0 && res.board[1][8] === 0 && res.board[5][5] === 2);
-ok('2-line clear is 10 + 400', res.score.placePts === 10 && res.score.clearPts === 400 && res.score.bonus === 0 && res.score.total === 410, JSON.stringify(res.score));
+ok('2-line clear is 50 + 3000', res.score.placePts === 50 && res.score.clearPts === 3000 && res.score.bonus === 0 && res.score.total === 3050, JSON.stringify(res.score));
 
 // 3 lines with a vertical 2-block, leftover so not a board clear
 b = E.emptyBoard();
@@ -49,19 +49,20 @@ for (let r = 2; r < 9; r++) b[r][0] = 1;
 b[7][7] = 3;
 res = E.resolveMove(b, [[0, 0], [1, 0]], 0, 0, 4, 0);
 ok('3 lines clear together', res && res.lines.n === 3 && res.lines.rows.includes(0) && res.lines.rows.includes(1) && res.lines.cols.includes(0));
-ok('3-line clear is 20 + 900', res.score.placePts === 20 && res.score.clearPts === 900 && res.score.total === 920 && !res.boardClear, JSON.stringify(res.score));
+ok('3-line clear is 100 + 6000', res.score.placePts === 100 && res.score.clearPts === 6000 && res.score.total === 6100 && !res.boardClear, JSON.stringify(res.score));
 
 // board clear: only one incomplete row, rest empty
 b = E.emptyBoard(); for (let c = 0; c < 8; c++) b[2][c] = 5;
 res = E.resolveMove(b, [[0, 0]], 2, 8, 5, 0);
 ok('clearing the last line is a board clear', res && res.boardClear && E.countFilled(res.board) === 0);
-ok('board-clear bonus is 3000 × combo', res.score.bonus === 3000 && res.score.placePts === 10 && res.score.clearPts === 100 && res.score.total === 3110, JSON.stringify(res.score));
+ok('board-clear bonus is 20000 × combo', res.score.bonus === 20000 && res.score.placePts === 50 && res.score.clearPts === 1000 && res.score.total === 21050, JSON.stringify(res.score));
 
-// combo increases on consecutive clears: +50% on the line, 3000×combo on the board bonus
+// combo increases on consecutive clears: ×2 on the line, 20000×combo on the board bonus
 res = E.resolveMove(b, [[0, 0]], 2, 8, 5, 1);
-ok('combo 2 is 1.5× line and 6000 bonus', res.combo === 2 && res.score.comboMul === 1.5 && res.score.clearPts === 150 && res.score.bonus === 6000 && res.score.total === 6160, JSON.stringify(res.score));
+ok('combo 2 is 2× line and 40000 bonus', res.combo === 2 && res.score.comboMul === 2 && res.score.clearPts === 2000 && res.score.bonus === 40000 && res.score.total === 42050, JSON.stringify(res.score));
 
-ok('comboMultiplier ramps +50% per streak', E.comboMultiplier(1) === 1 && E.comboMultiplier(2) === 1.5 && E.comboMultiplier(3) === 2 && E.comboMultiplier(5) === 3);
+ok('comboMultiplier is ×combo (×2, ×3, ×4…)', E.comboMultiplier(1) === 1 && E.comboMultiplier(2) === 2 && E.comboMultiplier(3) === 3 && E.comboMultiplier(5) === 5);
+ok('triangular line payouts', E.lineClearPts(1) === 1000 && E.lineClearPts(2) === 3000 && E.lineClearPts(3) === 6000 && E.lineClearPts(4) === 10000 && E.lineClearPts(5) === 15000);
 
 // cannot place overlapping or out of bounds
 b = E.emptyBoard(); b[0][0] = 1;

@@ -18,23 +18,26 @@ const ICON = {
   crown: '<svg viewBox="0 0 24 24"><path fill="#ffd56a" stroke="#b9800c" stroke-width="1" d="M3.5 9.2 7.2 13 12 4.8 16.8 13l3.7-3.8V19H3.5z"/><rect x="4" y="18.2" width="16" height="2.2" rx="0.6" fill="#ffd56a"/></svg>',
 };
 
-const SAVE = 'blockbuster-v2';
-const SAVE_OLD = 'blockbuster-v1';
+const SAVE = 'blockbuster-v3';
+const SAVE_V2 = 'blockbuster-v2';
+const SAVE_V1 = 'blockbuster-v1';
+function migrateScores(old, mul) {
+  return {
+    themePref: old.themePref || 'auto',
+    unlocked: Array.isArray(old.unlocked) && old.unlocked.length ? old.unlocked : ['jewel'],
+    best: (old.best || 0) * mul,
+    scores: (old.scores || []).map((x) => ({ ...x, score: (x.score || 0) * mul })),
+  };
+}
 function loadSave() {
-  const fresh = { best: 0, scores: [], unlocked: ['jewel'], themePref: 'auto', ver: 2 };
+  const fresh = { best: 0, scores: [], unlocked: ['jewel'], themePref: 'auto', ver: 3 };
   try {
-    const raw2 = localStorage.getItem(SAVE);
-    if (raw2) return Object.assign(fresh, JSON.parse(raw2));
-    const raw1 = localStorage.getItem(SAVE_OLD);
-    if (raw1) {
-      const old = JSON.parse(raw1);
-      return Object.assign(fresh, {
-        themePref: old.themePref || 'auto',
-        unlocked: Array.isArray(old.unlocked) && old.unlocked.length ? old.unlocked : ['jewel'],
-        best: (old.best || 0) * 10,
-        scores: (old.scores || []).map((x) => ({ ...x, score: (x.score || 0) * 10 })),
-      });
-    }
+    const raw3 = localStorage.getItem(SAVE);
+    if (raw3) return Object.assign(fresh, JSON.parse(raw3));
+    const raw2 = localStorage.getItem(SAVE_V2);
+    if (raw2) return Object.assign(fresh, migrateScores(JSON.parse(raw2), 10));
+    const raw1 = localStorage.getItem(SAVE_V1);
+    if (raw1) return Object.assign(fresh, migrateScores(JSON.parse(raw1), 100));
   } catch { }
   return fresh;
 }
@@ -447,15 +450,16 @@ function rollScore() {
   const el = $('#score');
   const target = G ? G.score : 0;
   const gained = Math.max(0, target - disp.v);
-  const dur = Math.min(1.0, Math.max(0.4, 0.35 + gained / 4000));
+  const dur = Math.min(0.6, Math.max(0.25, 0.22 + gained / 50000));
   gsap.killTweensOf(disp);
+  gsap.killTweensOf(el);
   let lastShown = Math.round(disp.v);
   let lastTick = 0;
   let ticks = 0;
   gsap.to(disp, {
     v: target,
     duration: dur,
-    ease: 'power2.out',
+    ease: 'power3.out',
     onUpdate: () => {
       const n = Math.round(disp.v);
       el.textContent = n.toLocaleString('en-US');
@@ -463,17 +467,20 @@ function rollScore() {
       if (n !== lastShown) {
         lastShown = n;
         const now = performance.now();
-        if (now - lastTick > 48) { lastTick = now; sfx.tick(ticks++); }
+        if (now - lastTick > 28) { lastTick = now; sfx.tick(ticks++); }
       }
     },
     onComplete: () => {
       el.textContent = target.toLocaleString('en-US');
       disp.v = target;
       syncProgFromDisp();
+      const pop = gained >= 10000 ? 1.42 : gained >= 3000 ? 1.28 : 1.16;
+      gsap.fromTo(el, { scale: pop }, { scale: 1, duration: gained >= 10000 ? 0.45 : 0.32, ease: 'back.out(3)' });
+      if (gained >= 10000) {
+        gsap.fromTo(el, { x: -7 }, { x: 0, duration: 0.28, ease: 'elastic.out(1,0.4)' });
+      }
     },
   });
-  const pop = gained >= 1000 ? 1.32 : gained >= 400 ? 1.24 : gained >= 100 ? 1.16 : 1.1;
-  gsap.fromTo(el, { scale: pop }, { scale: 1, duration: 0.5, ease: 'back.out(3)' });
   el.classList.remove('flash');
   void el.offsetWidth;
   el.classList.add('flash');
@@ -603,12 +610,18 @@ function fxClear(res, placed, pr, pc, p) {
   // words
   const nL = res.lines.n, cb = res.combo;
   let tier = nL >= 5 || cb >= 6 ? 4 : nL >= 4 || cb >= 5 ? 3 : nL >= 3 || cb >= 4 ? 2 : nL === 2 || cb >= 3 ? 1 : 0;
+  const wy = sy < boardY + bw * 0.55 ? boardY + bw * 0.66 : boardY + bw * 0.3;
   if (!res.boardClear) {
     const [word, fill, stroke] = TIERS[tier];
-    const wy = sy < boardY + bw * 0.55 ? boardY + bw * 0.66 : boardY + bw * 0.3;
     popText(word, boardX + bw / 2, wy, { size: 58, fill, stroke }, { scale: Math.min(1, (bw * 0.82) / (word.length * 34)) * (1 + tier * 0.06) });
     sfx.word(tier);
     if (cb >= 2) popText(`COMBO x${cb}`, boardX + bw / 2, wy + 56, { size: 36, fill: ['#fff3c4', '#ff9a1f'], stroke: '#5a1e00' }, { delay: 0.12, hold: 0.85 });
+  }
+  if (nL >= 2) {
+    const labels = { 2: 'DOUBLE!', 3: 'TRIPLE!', 4: 'QUAD!', 5: 'PENTA!' };
+    const label = labels[nL] || `${nL} LINES!`;
+    const my = res.boardClear ? boardY + bw * 0.38 + 112 : wy + (cb >= 2 ? 100 : 56);
+    popText(label, boardX + bw / 2, my, { size: 32, fill: ['#e8f6ff', '#7ad7ff'], stroke: '#123a6a' }, { delay: 0.08, hold: 0.8, wobble: false });
   }
   return { x: sx, y: sy };
 }
@@ -618,12 +631,14 @@ function flyScore(gained, x, y, big) {
   const s = sprite(tex, x, y, textLayer); s.scale.set(0);
   const target = $('#score').getBoundingClientRect();
   const tx = target.left + target.width / 2, ty = target.top + target.height / 2;
-  const mx = (x + tx) / 2 + (tx - x) * 0.08, my = Math.min(y, ty) - Math.max(50, Math.abs(ty - y) * 0.25);
-  gsap.timeline({ onComplete: () => { s.destroy(); rollScore(); sfx.fly(); } })
-    .to(s.scale, { x: 1 / res, y: 1 / res, duration: 0.28, ease: 'back.out(2.5)' })
-    .to(s, { x: mx, y: my, duration: 0.28, ease: 'power2.out' }, 0.32)
-    .to(s, { x: tx, y: ty, duration: 0.4, ease: 'power3.in' }, 0.6)
-    .to(s.scale, { x: 0.42 / res, y: 0.42 / res, duration: 0.4, ease: 'power2.in' }, 0.6);
+  const mx = (x + tx) / 2 + (tx - x) * 0.08, my = Math.min(y, ty) - Math.max(36, Math.abs(ty - y) * 0.18);
+  rollScore();
+  sfx.fly();
+  gsap.timeline({ onComplete: () => s.destroy() })
+    .to(s.scale, { x: 1 / res, y: 1 / res, duration: 0.12, ease: 'back.out(2.5)' })
+    .to(s, { x: mx, y: my, duration: 0.14, ease: 'power2.out' }, 0)
+    .to(s, { x: tx, y: ty, duration: 0.21, ease: 'power3.in' }, 0.14)
+    .to(s.scale, { x: 0.4 / res, y: 0.4 / res, duration: 0.21, ease: 'power2.in' }, 0.14);
 }
 
 function fxBoardClear(gainedBonus) {
@@ -763,7 +778,7 @@ function endGame() {
     showModal($('#mOver'));
     const el = $('#ovScore'), o = { v: 0 }; let lastTick = 0, ticks = 0;
     el.textContent = '0';
-    gsap.to(o, { v: final, duration: Math.min(1.6, 0.5 + final / 3000), delay: 0.25, ease: 'power3.out', onUpdate: () => { el.textContent = Math.round(o.v).toLocaleString('en-US'); const n = performance.now(); if (n - lastTick > 55) { lastTick = n; sfx.tick(ticks++); } }, onComplete: () => { gsap.fromTo(el, { scale: 1.3 }, { scale: 1, duration: 0.5, ease: 'elastic.out(1,0.4)' }); if (isBest) { const nb = $('#ovNew'); nb.hidden = false; gsap.fromTo(nb, { scale: 0, rotation: -12 }, { scale: 1, rotation: -4, duration: 0.7, ease: 'elastic.out(1,0.45)' }); sfx.best(); } } });
+    gsap.to(o, { v: final, duration: Math.min(1.2, 0.35 + final / 80000), delay: 0.25, ease: 'power3.out', onUpdate: () => { el.textContent = Math.round(o.v).toLocaleString('en-US'); const n = performance.now(); if (n - lastTick > 55) { lastTick = n; sfx.tick(ticks++); } }, onComplete: () => { gsap.fromTo(el, { scale: 1.3 }, { scale: 1, duration: 0.5, ease: 'elastic.out(1,0.4)' }); if (isBest) { const nb = $('#ovNew'); nb.hidden = false; gsap.fromTo(nb, { scale: 0, rotation: -12 }, { scale: 1, rotation: -4, duration: 0.7, ease: 'elastic.out(1,0.45)' }); sfx.best(); } } });
   }, 850);
 }
 

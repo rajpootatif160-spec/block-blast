@@ -3,9 +3,9 @@ import { PIECES, EASY_PIECES, MID_PIECES, LATE_PIECES } from './pieces.js';
 import { THEMES, themeAtScore, nextMilestone } from './themes.js';
 
 export const SIZE = 9;
-export const PLACE_UNIT = 10;
-export const LINE_BASE = 100;
-export const BOARD_CLEAR_BONUS = 3000;
+export const PLACE_UNIT = 50;
+export const LINE_BASE = 1000;
+export const BOARD_CLEAR_BONUS = 20000;
 
 export const emptyBoard = () => Array.from({ length: SIZE }, () => Array(SIZE).fill(0));
 export const cloneBoard = (b) => b.map((r) => r.slice());
@@ -44,20 +44,25 @@ export function applyClear(board, lines) {
   return next;
 }
 
-// combo 1 = first clearing turn (1.0×). Each extra consecutive clear adds +50%.
+// combo 1 = first clearing turn (1×). Each extra consecutive clear adds +100% (×2, ×3, ×4…).
 export function comboMultiplier(combo) {
-  if (!combo || combo < 1) return 1;
-  return 1 + 0.5 * (combo - 1);
+  return Math.max(1, combo | 0);
+}
+
+// Triangular line payout: 1→1000, 2→3000, 3→6000, 4→10000, 5→15000, …
+export function lineClearPts(n) {
+  if (n < 1) return 0;
+  return LINE_BASE * n * (n + 1) / 2;
 }
 
 // Score a move. combo is the streak of consecutive clearing moves (1 on the first clear).
-// place: 10 per block. line clear: 100 × lines² × comboMul. board clear: 3000 × combo.
+// place: 50 per block. line clear: triangular×1000 × comboMul. board clear: 20000 × combo.
 export function scoreMove(placed, lines, combo, boardClear) {
   const placePts = placed * PLACE_UNIT;
   const n = lines.n || 0;
   const comboMul = n ? comboMultiplier(combo) : 1;
   const cleared = n ? (lines.rows.length + lines.cols.length) * SIZE - (lines.rows.length * lines.cols.length) : 0;
-  const clearPts = n ? Math.round(LINE_BASE * n * n * comboMul) : 0;
+  const clearPts = n ? lineClearPts(n) * comboMul : 0;
   const bonus = boardClear ? BOARD_CLEAR_BONUS * Math.max(1, combo) : 0;
   return { placePts, clearPts, bonus, total: placePts + clearPts + bonus, cleared, combo: n ? Math.max(1, combo) : 1, comboMul };
 }
@@ -98,7 +103,7 @@ export function difficulty(stage = {}) {
   const placed = stage.piecesPlaced ?? 0;
   return Math.max(
     smoothstep(trays, 15, 42),
-    smoothstep(score, 5000, 60000),
+    smoothstep(score, 50000, 600000),
     smoothstep(placed, 36, 110),
   );
 }

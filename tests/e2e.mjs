@@ -72,14 +72,14 @@ const watch = (p, tag) => { p.on('pageerror', (e) => errs.push(tag + ': ' + e));
   await sleep(1500);
   const st2 = await p.evaluate(() => __blast.state());
   ok('board clear empties the board and switches theme', st2.filled === 0 && st2.theme !== theme0, `from ${theme0} to ${st2.theme}, filled=${st2.filled}, score=${st2.score}`);
-  ok('board-clear bonus applied (>= 3000)', st2.score >= 3000, String(st2.score));
+  ok('board-clear bonus applied (>= 20000)', st2.score >= 20000, String(st2.score));
 
-  // later theme via score milestone (Soft Neon unlocks at 5800 after the v4 rescoring)
-  const neonAt = (await p.evaluate(() => __blast.save && false)) || 5800;
+  // later theme via score milestone (Soft Neon unlocks at 58000 after the v5 rescoring)
+  const neonAt = 58000;
   await p.evaluate((n) => { __blast.setAuto(true); __blast.setScore(n); }, neonAt);
   await sleep(700);
   const th = await p.evaluate(() => __blast.state().theme);
-  ok('score milestone switches theme (neon at 5800)', th === 'neon', th);
+  ok('score milestone switches theme (neon at 58000)', th === 'neon', th);
   await p.screenshot({ path: SHOTS + '06-later-theme-neon.png' });
 
   // gallery
