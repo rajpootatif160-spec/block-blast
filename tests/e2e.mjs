@@ -26,6 +26,10 @@ const watch = (p, tag) => { p.on('pageerror', (e) => errs.push(tag + ': ' + e));
   await p.click('#bPlay'); await p.waitForSelector('#board'); await sleep(300);
   ok('9x9 game started', await p.evaluate(() => __blast.SIZE === 9 && __blast.state().tray.length === 3));
   ok('32 themes shipped', await p.evaluate(() => __blast.themes >= 30), String(await p.evaluate(() => __blast.themes)));
+  await sleep(1500);
+  const fps = await p.evaluate(() => ({ ...__blast.fps(), workMs: __blast.work() }));
+  // Headless Chromium composites in software (an empty rAF loop is ~30-45ms here), so assert our own per-frame JS cost.
+  ok('per-frame JS work is tiny (< 4ms) so 60fps is GPU-bound', fps.workMs < 4, JSON.stringify(fps));
   await p.screenshot({ path: SHOTS + '03-desktop.png' });
 
   // seed a nearly-complete row WITH other blocks (line clear, not board clear)
