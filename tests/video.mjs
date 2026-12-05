@@ -8,7 +8,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const b = await chromium.launch();
 const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true, recordVideo: { dir: OUT + 'vid', size: { width: 390, height: 844 } } });
 const p = await ctx.newPage();
-const errs = []; p.on('pageerror', (e) => errs.push(String(e)));
+const errs = []; p.on('pageerror', (e) => errs.push(String(e.stack || e)));
 await p.goto(URL, { waitUntil: 'networkidle' });
 await sleep(1200);
 await p.screenshot({ path: OUT + '00-menu-mobile.png' });

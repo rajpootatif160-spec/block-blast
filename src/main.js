@@ -184,6 +184,7 @@ function textTex(str, opt) {
 }
 
 // ---------- Pixi ----------
+let pixiReady = false;
 let app, world, boardCont, panelLayer, blocksLayer, ghostLayer, previewLayer, trayLayer, fxLayer, dragShadowLayer, dragLayer, textLayer, flashSpr, panelSpr = null, panelMask = null;
 const cellSpr = [];
 const ghostSpr = [], prevSpr = [];
@@ -219,7 +220,7 @@ function applyLayout() {
   bgCv.width = Math.ceil(W * BG_K); bgCv.height = Math.ceil(H * BG_K);
   $('#scoreWrap').style.top = scoreY + 'px';
   const dock = $('#dock'); dock.style.top = dockY + 'px'; dock.style.left = boardX + 'px'; dock.style.width = bw + 'px'; dock.style.height = dockH + 'px';
-  if (!app) return;
+  if (!app || !pixiReady) return;
   boardCont.position.set(boardX, boardY);
   rebuildPanel();
   for (let r = 0; r < SIZE; r++) for (let c = 0; c < SIZE; c++) cellSpr[r][c].position.set(pad + (c + 0.5) * cell, pad + (r + 0.5) * cell);
@@ -261,6 +262,7 @@ async function boot() {
   for (let i = 0; i < 2 * SIZE; i++) { const p = sprite(Texture.WHITE, 0, 0, previewLayer); p.blendMode = 'add'; p.visible = false; prevSpr.push(p); }
   slots.forEach((s) => { s.cont = new Container(); trayLayer.addChild(s.cont); });
   world.alpha = 0;
+  pixiReady = true;
   applyLayout();
   app.ticker.add(tick);
   try { await document.fonts.load('700 40px Fredoka'); } catch { }
