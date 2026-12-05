@@ -72,13 +72,14 @@ const watch = (p, tag) => { p.on('pageerror', (e) => errs.push(tag + ': ' + e));
   await sleep(1500);
   const st2 = await p.evaluate(() => __blast.state());
   ok('board clear empties the board and switches theme', st2.filled === 0 && st2.theme !== theme0, `from ${theme0} to ${st2.theme}, filled=${st2.filled}, score=${st2.score}`);
-  ok('board-clear bonus applied (>= 300)', st2.score >= 300, String(st2.score));
+  ok('board-clear bonus applied (>= 3000)', st2.score >= 3000, String(st2.score));
 
-  // later theme via score milestone
-  await p.evaluate(() => { __blast.setAuto(true); __blast.setScore(3000); });
+  // later theme via score milestone (Soft Neon unlocks at 5800 after the v4 rescoring)
+  const neonAt = (await p.evaluate(() => __blast.save && false)) || 5800;
+  await p.evaluate((n) => { __blast.setAuto(true); __blast.setScore(n); }, neonAt);
   await sleep(700);
   const th = await p.evaluate(() => __blast.state().theme);
-  ok('score milestone switches theme (neon at 3000)', th === 'neon', th);
+  ok('score milestone switches theme (neon at 5800)', th === 'neon', th);
   await p.screenshot({ path: SHOTS + '06-later-theme-neon.png' });
 
   // gallery
@@ -99,6 +100,55 @@ const watch = (p, tag) => { p.on('pageerror', (e) => errs.push(tag + ': ' + e));
   await p.waitForSelector('#mOver.on');
   ok('game-over modal shows score and restart', await p.isVisible('#ovRetry'));
   await p.screenshot({ path: SHOTS + '04-game-over-desktop.png' });
+
+  // v4: mid count-up with flying +points, NEW BEST banner, early vs late trays
+  await p.evaluate(() => { __blast.start(); __blast.setBest(50); __blast.setScore(0); });
+  await sleep(400);
+  await p.evaluate(() => {
+    const b = Array.from({ length: 9 }, () => Array(9).fill(0));
+    for (let c = 0; c < 8; c++) { b[2][c] = 1 + (c % 6); b[3][c] = 2; }
+    b[7][1] = 3; b[6][6] = 4;
+    __blast.setBoard(b);
+    __blast.setTray([{ name: 'i2', cells: [[0,0],[1,0]], color: 5, w: 1, h: 2, size: 2 }, null, null]);
+  });
+  await sleep(200);
+  const fB = await p.evaluate(() => __blast.trayPoint(0));
+  const tB = await p.evaluate(() => __blast.cellPoint(2, 8));
+  await p.mouse.move(fB.x, fB.y); await p.mouse.down(); await p.mouse.move(tB.x, tB.y, { steps: 10 }); await p.mouse.up();
+  await sleep(620);
+  await p.screenshot({ path: SHOTS + '08-score-fly-countup.png' });
+  await sleep(550);
+  await p.screenshot({ path: SHOTS + '09-new-best.png' });
+  const bestVis = await p.evaluate(() => { const el = document.getElementById('liveBest'); return el && !el.hidden; });
+  ok('NEW BEST banner appears mid-game after passing best', bestVis, String(bestVis));
+
+  await p.evaluate(() => {
+    const b = Array.from({ length: 9 }, () => Array(9).fill(0));
+    b[0][0] = 1; b[8][8] = 2;
+    __blast.setBoard(b);
+    __blast.setStage({ traysDealt: 1, score: 0, piecesPlaced: 0 });
+    __blast.refill();
+    const el = document.getElementById('liveBest'); if (el) el.hidden = true;
+  });
+  await sleep(500);
+  await p.screenshot({ path: SHOTS + '10-early-easy-tray.png' });
+  const earlyTray = await p.evaluate(() => __blast.state().tray);
+  const isEasyName = (n) => /^(dot|i2|i3|sq2|l3)(-|$)/.test(n || '');
+  let lateTray;
+  for (let i = 0; i < 30; i++) {
+    lateTray = await p.evaluate(() => {
+      __blast.setStage({ traysDealt: 50, score: 80000, piecesPlaced: 140 });
+      __blast.refill();
+      return __blast.state().tray;
+    });
+    const hard = lateTray.filter((n) => n && !isEasyName(n));
+    if (hard.length >= 2 && lateTray.some((n) => /^(sq3|i5|plus|u|corner)/.test(n || ''))) break;
+  }
+  await sleep(500);
+  await p.screenshot({ path: SHOTS + '11-late-tray.png' });
+  const lateTray = await p.evaluate(() => __blast.state().tray);
+  ok('early and late trays both have 3 pieces', earlyTray.filter(Boolean).length === 3 && lateTray.filter(Boolean).length === 3, JSON.stringify({ earlyTray, lateTray }));
+
   await ctx.close();
 }
 

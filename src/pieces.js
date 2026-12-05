@@ -41,3 +41,8 @@ for (const [name, cells] of Object.entries(raw)) {
 export const SMALL = PIECES.filter((p) => p.size <= 3);
 export const MEDIUM = PIECES.filter((p) => p.size >= 3 && p.size <= 5);
 export const LARGE = PIECES.filter((p) => p.size >= 5);
+
+const fam = (p) => p.name.split('-')[0];
+export const EASY_PIECES = PIECES.filter((p) => ['dot', 'i2', 'i3', 'sq2', 'l3'].includes(fam(p)));
+export const MID_PIECES = PIECES.filter((p) => ['i4', 'i5', 'l4', 'l5', 't', 's'].includes(fam(p)));
+export const LATE_PIECES = PIECES.filter((p) => ['sq3', 'corner', 'u', 'plus'].includes(fam(p)));

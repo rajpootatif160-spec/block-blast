@@ -18,9 +18,27 @@ const ICON = {
   crown: '<svg viewBox="0 0 24 24"><path fill="#ffd56a" stroke="#b9800c" stroke-width="1" d="M3.5 9.2 7.2 13 12 4.8 16.8 13l3.7-3.8V19H3.5z"/><rect x="4" y="18.2" width="16" height="2.2" rx="0.6" fill="#ffd56a"/></svg>',
 };
 
-const SAVE = 'blockbuster-v1';
-let save = { best: 0, scores: [], unlocked: ['jewel'], themePref: 'auto' };
-try { save = Object.assign(save, JSON.parse(localStorage.getItem(SAVE) || '{}')); } catch { }
+const SAVE = 'blockbuster-v2';
+const SAVE_OLD = 'blockbuster-v1';
+function loadSave() {
+  const fresh = { best: 0, scores: [], unlocked: ['jewel'], themePref: 'auto', ver: 2 };
+  try {
+    const raw2 = localStorage.getItem(SAVE);
+    if (raw2) return Object.assign(fresh, JSON.parse(raw2));
+    const raw1 = localStorage.getItem(SAVE_OLD);
+    if (raw1) {
+      const old = JSON.parse(raw1);
+      return Object.assign(fresh, {
+        themePref: old.themePref || 'auto',
+        unlocked: Array.isArray(old.unlocked) && old.unlocked.length ? old.unlocked : ['jewel'],
+        best: (old.best || 0) * 10,
+        scores: (old.scores || []).map((x) => ({ ...x, score: (x.score || 0) * 10 })),
+      });
+    }
+  } catch { }
+  return fresh;
+}
+let save = loadSave();
 const persist = () => { try { localStorage.setItem(SAVE, JSON.stringify(save)); } catch { } };
 const unlockTheme = (id) => { if (!save.unlocked.includes(id)) { save.unlocked.push(id); persist(); return true; } return false; };
 THEMES.forEach((t) => { if (save.best >= t.at) unlockTheme(t.id); });
@@ -45,6 +63,7 @@ app$.innerHTML = `
   </div>
 </div>
 <div id="scoreWrap"><div class="score" id="score">0</div><div class="combo" id="combo" hidden>COMBO x2</div></div>
+<div class="livebest" id="liveBest" hidden><span>NEW BEST!</span></div>
 <div id="dock">
   <div class="dock-l"><div class="dock-t" id="themeName">Jewel</div><div class="themebar"><i id="themeProg"></i></div><div class="dock-s" id="nextName"></div></div>
   <canvas id="nextPrev" width="168" height="64"></canvas>
@@ -219,6 +238,7 @@ function applyLayout() {
   computeLayout();
   bgCv.width = Math.ceil(W * BG_K); bgCv.height = Math.ceil(H * BG_K);
   $('#scoreWrap').style.top = scoreY + 'px';
+  const lb = $('#liveBest'); if (lb) lb.style.top = (scoreY + 58) + 'px';
   const dock = $('#dock'); dock.style.top = dockY + 'px'; dock.style.left = boardX + 'px'; dock.style.width = bw + 'px'; dock.style.height = dockH + 'px';
   if (!app || !pixiReady) return;
   boardCont.position.set(boardX, boardY);
@@ -405,9 +425,9 @@ let lastPrevKey = '';
 function hud() {
   $('#best').textContent = Math.max(save.best, G ? G.score : 0).toLocaleString('en-US');
   $('#mBest').textContent = `Best ${save.best.toLocaleString('en-US')}`;
-  const sc = G ? G.score : 0;
+  const sc = disp.v;
   const nxt = nextMilestone(sc), cur = themeAtScore(sc);
-  const p = nxt ? Math.min(1, (sc - cur.theme.at) / (nxt.at - cur.theme.at)) : 1;
+  const p = nxt ? Math.min(1, (sc - cur.theme.at) / Math.max(1, nxt.at - cur.theme.at)) : 1;
   $('#themeProg').style.width = (p * 100).toFixed(1) + '%';
   $('#themeName').textContent = themeNow().name;
   $('#nextName').textContent = autoTheme ? (nxt ? `Next: ${nxt.name} at ${nxt.at.toLocaleString('en-US')} · or clear the board` : 'All looks unlocked') : 'Look locked (Auto off)';
@@ -417,10 +437,61 @@ function hud() {
   if (G && G.combo >= 2 && !G.over) { if (badge.hidden || badge.dataset.n !== String(G.combo)) { badge.hidden = false; badge.dataset.n = G.combo; badge.textContent = `COMBO x${G.combo}`; gsap.fromTo(badge, { scale: 0.4 }, { scale: 1, duration: 0.5, ease: 'elastic.out(1,0.5)' }); } }
   else badge.hidden = true;
 }
+function syncProgFromDisp() {
+  const sc = disp.v;
+  const nxt = nextMilestone(sc), cur = themeAtScore(sc);
+  const p = nxt ? Math.min(1, (sc - cur.theme.at) / Math.max(1, nxt.at - cur.theme.at)) : 1;
+  $('#themeProg').style.width = (p * 100).toFixed(1) + '%';
+}
 function rollScore() {
   const el = $('#score');
-  gsap.to(disp, { v: G ? G.score : 0, duration: 0.55, ease: 'power2.out', onUpdate: () => { el.textContent = Math.round(disp.v).toLocaleString('en-US'); } });
-  gsap.fromTo(el, { scale: 1.22 }, { scale: 1, duration: 0.45, ease: 'back.out(3)' });
+  const target = G ? G.score : 0;
+  const gained = Math.max(0, target - disp.v);
+  const dur = Math.min(1.0, Math.max(0.4, 0.35 + gained / 4000));
+  gsap.killTweensOf(disp);
+  let lastShown = Math.round(disp.v);
+  let lastTick = 0;
+  let ticks = 0;
+  gsap.to(disp, {
+    v: target,
+    duration: dur,
+    ease: 'power2.out',
+    onUpdate: () => {
+      const n = Math.round(disp.v);
+      el.textContent = n.toLocaleString('en-US');
+      syncProgFromDisp();
+      if (n !== lastShown) {
+        lastShown = n;
+        const now = performance.now();
+        if (now - lastTick > 48) { lastTick = now; sfx.tick(ticks++); }
+      }
+    },
+    onComplete: () => {
+      el.textContent = target.toLocaleString('en-US');
+      disp.v = target;
+      syncProgFromDisp();
+    },
+  });
+  const pop = gained >= 1000 ? 1.32 : gained >= 400 ? 1.24 : gained >= 100 ? 1.16 : 1.1;
+  gsap.fromTo(el, { scale: pop }, { scale: 1, duration: 0.5, ease: 'back.out(3)' });
+  el.classList.remove('flash');
+  void el.offsetWidth;
+  el.classList.add('flash');
+}
+let beatBestThisGame = false;
+function showLiveBest() {
+  const el = $('#liveBest');
+  if (!el) return;
+  const pill = el.querySelector('span') || el;
+  el.hidden = false;
+  el.style.opacity = '1';
+  gsap.killTweensOf(el); gsap.killTweensOf(pill);
+  gsap.fromTo(pill, { scale: 0.4, y: 8 }, { scale: 1, y: 0, duration: 0.65, ease: 'elastic.out(1,0.5)' });
+  gsap.fromTo(el, { opacity: 0 }, { opacity: 1, duration: 0.2 });
+  sfx.best();
+  gsap.delayedCall(2.4, () => {
+    gsap.to(el, { opacity: 0, duration: 0.35, ease: 'power2.in', onComplete: () => { el.hidden = true; el.style.opacity = ''; } });
+  });
 }
 function applyBgTheme(prev) {
   const t = themeNow();
@@ -543,14 +614,16 @@ function fxClear(res, placed, pr, pc, p) {
 }
 
 function flyScore(gained, x, y, big) {
-  const { tex, res } = textTex(`+${gained}`, { size: big ? 44 : 34, fill: ['#ffffff', '#ffe27a'], stroke: '#3b1d6e' });
+  const { tex, res } = textTex(`+${gained.toLocaleString('en-US')}`, { size: big ? 48 : 36, fill: ['#ffffff', '#ffe27a'], stroke: '#3b1d6e' });
   const s = sprite(tex, x, y, textLayer); s.scale.set(0);
   const target = $('#score').getBoundingClientRect();
   const tx = target.left + target.width / 2, ty = target.top + target.height / 2;
+  const mx = (x + tx) / 2 + (tx - x) * 0.08, my = Math.min(y, ty) - Math.max(50, Math.abs(ty - y) * 0.25);
   gsap.timeline({ onComplete: () => { s.destroy(); rollScore(); sfx.fly(); } })
-    .to(s.scale, { x: 1 / res, y: 1 / res, duration: 0.3, ease: 'back.out(2.5)' })
-    .to(s, { x: tx, y: ty, duration: 0.55, ease: 'power3.in' }, 0.45)
-    .to(s.scale, { x: 0.45 / res, y: 0.45 / res, duration: 0.55, ease: 'power2.in' }, 0.45);
+    .to(s.scale, { x: 1 / res, y: 1 / res, duration: 0.28, ease: 'back.out(2.5)' })
+    .to(s, { x: mx, y: my, duration: 0.28, ease: 'power2.out' }, 0.32)
+    .to(s, { x: tx, y: ty, duration: 0.4, ease: 'power3.in' }, 0.6)
+    .to(s.scale, { x: 0.42 / res, y: 0.42 / res, duration: 0.4, ease: 'power2.in' }, 0.6);
 }
 
 function fxBoardClear(gainedBonus) {
@@ -621,10 +694,16 @@ function commitMove(slot, r, c) {
   const placed = E.applyPlace(G.board, p.cells, r, c, p.color);
   G.board = res.board; G.combo = res.combo;
   const gained = res.score.total; G.score += gained;
+  G.piecesPlaced = (G.piecesPlaced || 0) + 1;
+  const prevBest = save.best;
   if (G.score > save.best) { save.best = G.score; persist(); }
+  if (!beatBestThisGame && prevBest > 0 && G.score > prevBest) { beatBestThisGame = true; showLiveBest(); }
   THEMES.forEach((th) => { if (G.score >= th.at) unlockTheme(th.id); });
   G.tray[slot] = null;
-  if (G.tray.every((x) => !x)) G.tray = E.fillTray(G.board);
+  if (G.tray.every((x) => !x)) {
+    G.traysDealt = (G.traysDealt || 1) + 1;
+    G.tray = E.fillTray(G.board, Math.random, [null, null, null], { traysDealt: G.traysDealt, score: G.score, piecesPlaced: G.piecesPlaced });
+  }
   fxPlace(p, r, c, res.board);
   sfx.place(); haptics.place();
   if (res.lines.n) {
@@ -651,7 +730,10 @@ function startGame() {
   G = E.newGame(); G.best = save.best; G.themeIndex = 0;
   if (!autoTheme && save.themePref !== 'auto') G.themeIndex = Math.max(0, THEMES.findIndex((th) => th.id === save.themePref));
   resetBoardFx();
-  disp.v = 0; $('#score').textContent = '0';
+  beatBestThisGame = false;
+  const lb = $('#liveBest'); if (lb) { gsap.killTweensOf(lb); lb.hidden = true; }
+  gsap.killTweensOf(disp);
+  disp.v = 0; $('#score').textContent = '0'; $('#score').classList.remove('flash');
   slots.forEach((s) => { s.piece = null; s.fly = false; });
   hideModal($('#mOver'));
   if (wasMenu) hideMenu();
@@ -826,6 +908,9 @@ window.__blast = {
   setBoard: (b) => { G.board = b; resetBoardFx(); },
   setTray: (arr) => { G.tray = arr; },
   setScore: (n) => { G.score = n; disp.v = n; $('#score').textContent = n.toLocaleString('en-US'); THEMES.forEach((t) => { if (n >= t.at) unlockTheme(t.id); }); maybeMilestone(); hud(); },
+  setBest: (n) => { save.best = n; beatBestThisGame = false; persist(); hud(); },
+  setStage: (st) => { if (!G) return; if (st.traysDealt != null) G.traysDealt = st.traysDealt; if (st.score != null) G.score = st.score; if (st.piecesPlaced != null) G.piecesPlaced = st.piecesPlaced; },
+  refill: () => { if (!G) return; G.tray = E.fillTray(G.board, Math.random, [null, null, null], { traysDealt: G.traysDealt || 1, score: G.score, piecesPlaced: G.piecesPlaced || 0 }); },
   setAuto: (v) => { autoTheme = v; save.themePref = v ? 'auto' : save.themePref; },
   cellPoint: (r, c) => ({ x: cx(c), y: cy(r) }),
   trayPoint: (i) => ({ x: slotX(i), y: slotY() }),

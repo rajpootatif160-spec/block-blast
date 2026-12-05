@@ -1,9 +1,11 @@
-// Pure 9x9 Block Buster rules: place, clear rows+cols together, score, fair trays, themes triggers.
-import { PIECES, SMALL, MEDIUM, LARGE } from './pieces.js';
+// Pure 9x9 Block Buster rules: place, clear rows+cols together, score, fair trays, theme triggers.
+import { PIECES, EASY_PIECES, MID_PIECES, LATE_PIECES } from './pieces.js';
 import { THEMES, themeAtScore, nextMilestone } from './themes.js';
 
 export const SIZE = 9;
-export const BOARD_CLEAR_BONUS = 300;
+export const PLACE_UNIT = 10;
+export const LINE_BASE = 100;
+export const BOARD_CLEAR_BONUS = 3000;
 
 export const emptyBoard = () => Array.from({ length: SIZE }, () => Array(SIZE).fill(0));
 export const cloneBoard = (b) => b.map((r) => r.slice());
@@ -42,15 +44,22 @@ export function applyClear(board, lines) {
   return next;
 }
 
+// combo 1 = first clearing turn (1.0×). Each extra consecutive clear adds +50%.
+export function comboMultiplier(combo) {
+  if (!combo || combo < 1) return 1;
+  return 1 + 0.5 * (combo - 1);
+}
+
 // Score a move. combo is the streak of consecutive clearing moves (1 on the first clear).
+// place: 10 per block. line clear: 100 × lines² × comboMul. board clear: 3000 × combo.
 export function scoreMove(placed, lines, combo, boardClear) {
-  const placePts = placed;
-  const cleared = lines.n ? (lines.rows.length + lines.cols.length) * SIZE - (lines.rows.length * lines.cols.length) : 0;
-  const clearPts = lines.n ? cleared * 10 * lines.n : 0;
-  const comboMul = lines.n ? Math.max(1, combo) : 1;
-  const clearTotal = clearPts * comboMul;
-  const bonus = boardClear ? BOARD_CLEAR_BONUS * comboMul : 0;
-  return { placePts, clearPts: clearTotal, bonus, total: placePts + clearTotal + bonus, cleared, combo: comboMul };
+  const placePts = placed * PLACE_UNIT;
+  const n = lines.n || 0;
+  const comboMul = n ? comboMultiplier(combo) : 1;
+  const cleared = n ? (lines.rows.length + lines.cols.length) * SIZE - (lines.rows.length * lines.cols.length) : 0;
+  const clearPts = n ? Math.round(LINE_BASE * n * n * comboMul) : 0;
+  const bonus = boardClear ? BOARD_CLEAR_BONUS * Math.max(1, combo) : 0;
+  return { placePts, clearPts, bonus, total: placePts + clearPts + bonus, cleared, combo: n ? Math.max(1, combo) : 1, comboMul };
 }
 
 export function resolveMove(board, cells, r, c, color, comboIn) {
@@ -68,27 +77,90 @@ export function anyTrayFits(board, tray) {
   return tray.some((p) => p && canFit(board, p.cells));
 }
 
-const pick = (arr, rng) => arr[Math.floor(rng() * arr.length)];
-const bag = (crowded) => (crowded < 0.25 ? SMALL : crowded < 0.45 ? SMALL.concat(MEDIUM) : crowded < 0.7 ? MEDIUM.concat(SMALL) : LARGE.concat(MEDIUM, SMALL));
-
-export function fillTray(board, rng = Math.random, keep = [null, null, null]) {
-  const empty = 1 - countFilled(board) / (SIZE * SIZE);
-  const pool = bag(empty);
-  for (let attempt = 0; attempt < 120; attempt++) {
-    const tray = keep.map((p) => p || { ...pick(pool, rng), color: 1 + Math.floor(rng() * 6) });
-    const fits = tray.filter((p) => canFit(board, p.cells)).length;
-    if (fits >= 1 && (fits >= 2 || empty > 0.45 || attempt > 50)) return tray;
+export function canClearWith(board, cells) {
+  for (const [r, c] of placements(board, cells)) {
+    if (findLines(applyPlace(board, cells, r, c, 1)).n) return true;
   }
-  // Guarantee at least one fitting piece, prefer a small one.
-  const fitting = SMALL.concat(MEDIUM, LARGE).filter((p) => canFit(board, p.cells));
-  const must = fitting.length ? { ...pick(fitting, rng), color: 1 + Math.floor(rng() * 6) } : { ...SMALL[0], color: 1 };
-  const rest = () => ({ ...pick(pool, rng), color: 1 + Math.floor(rng() * 6) });
+  return false;
+}
+
+const pick = (arr, rng) => arr[Math.floor(rng() * arr.length)];
+const clamp01 = (t) => Math.max(0, Math.min(1, t));
+export function smoothstep(x, a, b) {
+  const t = clamp01((x - a) / (b - a));
+  return t * t * (3 - 2 * t);
+}
+
+// 0 on the first ~15 trays, then a smooth ramp to 1 around tray 42 (or a high score / many placements).
+export function difficulty(stage = {}) {
+  const trays = stage.traysDealt ?? 1;
+  const score = stage.score ?? 0;
+  const placed = stage.piecesPlaced ?? 0;
+  return Math.max(
+    smoothstep(trays, 15, 42),
+    smoothstep(score, 5000, 60000),
+    smoothstep(placed, 36, 110),
+  );
+}
+
+export function poolWeights(d) {
+  const t = clamp01(d);
+  return {
+    easy: 1.0 * (1 - t) * (1 - t) + 0.10,
+    mid: 0.06 + 0.48 * t,
+    late: 0.55 * t * t,
+  };
+}
+
+function dealOne(rng, d) {
+  const w = poolWeights(d);
+  const bags = [[EASY_PIECES, w.easy], [MID_PIECES, w.mid], [LATE_PIECES, w.late]];
+  let x = rng() * bags.reduce((s, [, wt]) => s + wt, 0);
+  for (const [bag, wt] of bags) {
+    x -= wt;
+    if (x <= 0) return { ...pick(bag, rng), color: 1 + Math.floor(rng() * 6) };
+  }
+  return { ...pick(EASY_PIECES, rng), color: 1 + Math.floor(rng() * 6) };
+}
+
+function helpfulPool(d) {
+  if (d < 0.35) return EASY_PIECES.concat(MID_PIECES);
+  return EASY_PIECES.concat(MID_PIECES, LATE_PIECES);
+}
+
+function tryHelpful(board, tray, keep, rng, d) {
+  const chance = 0.88 * (1 - d * 0.8);
+  if (rng() > chance) return tray;
+  if (tray.some((p) => p && canClearWith(board, p.cells))) return tray;
+  const idxs = keep.map((p, i) => (p ? -1 : i)).filter((i) => i >= 0);
+  if (!idxs.length) return tray;
+  const helps = helpfulPool(d).filter((p) => canFit(board, p.cells) && canClearWith(board, p.cells));
+  if (!helps.length) return tray;
+  const i = idxs[Math.floor(rng() * idxs.length)];
+  const next = tray.slice();
+  next[i] = { ...pick(helps, rng), color: 1 + Math.floor(rng() * 6) };
+  return next;
+}
+
+export function fillTray(board, rng = Math.random, keep = [null, null, null], stage = {}) {
+  const empty = 1 - countFilled(board) / (SIZE * SIZE);
+  const d = difficulty(stage);
+  for (let attempt = 0; attempt < 120; attempt++) {
+    const tray = keep.map((p) => p || dealOne(rng, d));
+    const fits = tray.filter((p) => canFit(board, p.cells)).length;
+    if (fits >= 1 && (fits >= 2 || empty > 0.45 || attempt > 50)) return tryHelpful(board, tray, keep, rng, d);
+  }
+  // Guarantee at least one fitting piece, prefer a small/easy one.
+  const fitting = EASY_PIECES.concat(MID_PIECES, LATE_PIECES).filter((p) => canFit(board, p.cells));
+  const must = fitting.length ? { ...pick(fitting, rng), color: 1 + Math.floor(rng() * 6) } : { ...EASY_PIECES[0], color: 1 };
+  const rest = () => dealOne(rng, d);
   return keep.map((p, i) => p || (i === 0 ? must : rest()));
 }
 
 export function newGame(rng = Math.random) {
   const board = emptyBoard();
-  return { board, tray: fillTray(board, rng), score: 0, combo: 0, best: 0, over: false, themeIndex: 0, clears: 0 };
+  const stage = { traysDealt: 1, score: 0, piecesPlaced: 0 };
+  return { board, tray: fillTray(board, rng, [null, null, null], stage), score: 0, combo: 0, best: 0, over: false, themeIndex: 0, clears: 0, ...stage };
 }
 
-export { PIECES, THEMES, themeAtScore, nextMilestone };
+export { PIECES, THEMES, themeAtScore, nextMilestone, EASY_PIECES, MID_PIECES, LATE_PIECES };

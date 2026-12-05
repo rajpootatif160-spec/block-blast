@@ -61,7 +61,7 @@ await sleep(750); await p.screenshot({ path: OUT + '05-board-clear-celebration.p
 await sleep(1600); await p.screenshot({ path: OUT + '06-new-theme.png' });
 console.log('after board clear', JSON.stringify(await p.evaluate(() => __blast.state())));
 // game over
-await p.evaluate(() => { const b = Array.from({ length: 9 }, (_, r) => Array.from({ length: 9 }, (_, c) => ((r * 3 + c) % 6) + 1)); b[8][8] = 0; __blast.setBoard(b); __blast.setScore(4210); });
+await p.evaluate(() => { const b = Array.from({ length: 9 }, (_, r) => Array.from({ length: 9 }, (_, c) => ((r * 3 + c) % 6) + 1)); b[8][8] = 0; __blast.setBoard(b); __blast.setScore(42100); });
 await sleep(600);
 await p.evaluate(() => __blast.endGame());
 await sleep(2600); await p.screenshot({ path: OUT + '07-game-over.png' });
