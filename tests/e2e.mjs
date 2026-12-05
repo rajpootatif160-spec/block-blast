@@ -146,7 +146,7 @@ const watch = (p, tag) => { p.on('pageerror', (e) => errs.push(tag + ': ' + e));
   }
   await sleep(500);
   await p.screenshot({ path: SHOTS + '11-late-tray.png' });
-  const lateTray = await p.evaluate(() => __blast.state().tray);
+  lateTray = lateTray || await p.evaluate(() => __blast.state().tray);
   ok('early and late trays both have 3 pieces', earlyTray.filter(Boolean).length === 3 && lateTray.filter(Boolean).length === 3, JSON.stringify({ earlyTray, lateTray }));
 
   await ctx.close();
